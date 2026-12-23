@@ -1,0 +1,11 @@
+{
+  "name": "fce-workstream-dashboard",
+  "private": true,
+  "description": "FCE Workstream Dashboard (claude.ai artifact) and its render tests",
+  "scripts": {
+    "test": "node tests/run-tests.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}

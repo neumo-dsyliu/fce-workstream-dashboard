@@ -1,0 +1,854 @@
+<title>FCE Workstream Dashboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: header (Refresh) → one row per workstream → one collapsible section per workstream with its epics and work items. */
+:root {
+  --bg: #ffffff;
+  --panel: #f5f7fa;
+  --ink: #1b1f27;
+  --muted: #5a6170;
+  --grid: #dde1e8;
+  --navy: #1f3864;
+  --accent: #2f5597;
+  --link: #0b5cad;
+  --done: #4f8a2e;
+  --prog: #3d6fc4;
+  --block: #c62828; --warn: #c27c0e; --warn-ink: #8a5a00; --ok: #1e7a34; --chip-ok: #e3f3e6; --chip-warn: #fdf0d5;
+  --todo: #c9ced8;
+  --risk: #b42318;
+  --sel: #eef3fc;
+  --chip-done: #e6f1de; --chip-prog: #e3ecfa; --chip-block: #fde7e7; --chip-todo: #eef0f4; --chip-new: #efe7f8; --new: #6b46a8;
+  /* Status buckets on the progress bar: Closed green, In QA violet, Code complete orange, In dev blue (grey = not started).
+     Distinct hues, checked for color-blind separation in light and dark mode. */
+  --p-done: #4f8a2e; --p-qa: #6a4ce2; --p-cc: #f47230; --p-dev: #257de0;
+  --font-ui: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #13161c; --panel: #1b2029; --ink: #e5e8ee; --muted: #a0a8b5; --grid: #2e3541; --navy: #9fb8e6; --accent: #8fb0ea;
+    --link: #8ab4f8; --done: #7fbf55; --prog: #6f9be6; --block: #f26b6b; --warn: #e0a13a; --todo: #3a414e; --risk: #f07a6a; --sel: #1c2638;
+    --warn-ink: #f0b54a; --ok: #3ccf5a; --chip-ok: #173322; --chip-warn: #3a2c12;
+    --chip-done: #1f3020; --chip-prog: #1c2a42; --chip-block: #3d1d1f; --chip-todo: #252b35; --chip-new: #2c2240; --new: #b79ae6;
+    --p-done: #0aac23; --p-qa: #9887ef; --p-cc: #e76624; --p-dev: #338ced;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #13161c; --panel: #1b2029; --ink: #e5e8ee; --muted: #a0a8b5; --grid: #2e3541; --navy: #9fb8e6; --accent: #8fb0ea;
+  --link: #8ab4f8; --done: #7fbf55; --prog: #6f9be6; --block: #f26b6b; --warn: #e0a13a; --todo: #3a414e; --risk: #f07a6a; --sel: #1c2638;
+  --warn-ink: #f0b54a; --ok: #3ccf5a; --chip-ok: #173322; --chip-warn: #3a2c12;
+  --chip-done: #1f3020; --chip-prog: #1c2a42; --chip-block: #3d1d1f; --chip-todo: #252b35; --chip-new: #2c2240; --new: #b79ae6;
+  --p-done: #0aac23; --p-qa: #9887ef; --p-cc: #e76624; --p-dev: #338ced;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+.page { max-width: 1180px; margin: 0 auto; display: grid; gap: 28px; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+h1, h2, h3 { color: var(--navy); margin: 0; text-wrap: balance; }
+h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 17px; font-weight: 700; }
+h3 { font-size: 14px; font-weight: 700; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.muted { color: var(--muted); }
+
+/* Header */
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 2px solid var(--navy); padding-bottom: 14px; }
+.head .titles { display: grid; gap: 4px; min-width: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.field { display: grid; gap: 3px; }
+input[type="date"] { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--grid); border-radius: 4px; padding: 5px 8px; min-height: 32px; }
+.field > label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--grid); border-radius: 4px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--ink); padding: 6px 10px; cursor: pointer; border-right: 1px solid var(--grid); min-height: 32px; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--navy); color: var(--bg); font-weight: 600; }
+.btn { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 4px; padding: 6px 12px; cursor: pointer; min-height: 32px; }
+.btn:hover { background: var(--chip-prog); }
+.btn.primary { background: var(--navy); color: var(--bg); border-color: var(--navy); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.notice { border: 1px solid var(--grid); border-left: 4px solid var(--warn); background: var(--panel); padding: 10px 14px; border-radius: 4px; }
+.notice.err { border-left-color: var(--risk); }
+
+/* Bars and chips */
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--todo); min-width: 80px; }
+.bar span { display: block; height: 100%; }
+.bar .d { background: var(--p-done); } .bar .s-qa { background: var(--p-qa); } .bar .s-cc { background: var(--p-cc); } .bar .s-dev { background: var(--p-dev); }
+.sdot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.chip.done { background: var(--chip-done); color: var(--done); }
+.chip.prog { background: var(--chip-prog); color: var(--prog); }
+.chip.block { background: var(--chip-block); color: var(--block); }
+.chip.todo { background: var(--chip-todo); color: var(--muted); }
+.chip.new { background: var(--chip-new); color: var(--new); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Initiative and epic rows share one grid */
+.sec { display: grid; gap: 12px; }
+.sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; }
+.rows { border: 1px solid var(--grid); border-radius: 6px; overflow: hidden; }
+.row, .rhead { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(160px, 2.6fr) 64px 90px; gap: 14px; align-items: center; padding: 11px 14px; border-bottom: 1px solid var(--grid); }
+.row:last-child { border-bottom: 0; }
+/* No blocked counts are shown; the red stripe on an epic row and red item rows still mark blocked work */
+.rows.no-blk .row, .rows.no-blk .rhead { grid-template-columns: minmax(0, 2.4fr) minmax(160px, 2.4fr) 64px; }
+.rows.no-blk.with-due .row, .rows.no-blk.with-due .rhead { grid-template-columns: minmax(0, 2.4fr) minmax(160px, 2.4fr) 140px 104px; }
+.rhead { background: var(--panel); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+button.row { width: 100%; font: inherit; color: inherit; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--grid); cursor: pointer; }
+button.row:hover { background: var(--panel); }
+button.row[aria-pressed="true"] { background: var(--sel); box-shadow: inset 3px 0 0 var(--navy); }
+.rname { display: grid; gap: 2px; min-width: 0; }
+.rname .t { font-weight: 600; overflow-wrap: anywhere; }
+.rname .m { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.rprog { display: grid; gap: 4px; }
+.rprog .c { font-size: 12px; color: var(--muted); }
+/* Epic timeline: the bar fill is work done; the dark marker is today, placed by the share of time used from epic start to target end */
+.tbar { position: relative; display: block; }
+.tbar .today { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--ink); }
+/* Target end column of epic tables: date, then time left (red = date passed with open work) */
+.tend { display: grid; gap: 1px; font-size: 12.5px; }
+.tend .d { font-weight: 600; white-space: nowrap; }
+.tend .w { font-size: 12px; color: var(--muted); }
+.tend.behind .w { color: var(--warn); font-weight: 600; }
+.tend.late .d, .tend.late .w { color: var(--block); font-weight: 600; }
+.tend.none .d { font-weight: 400; color: var(--muted); }
+.pct { font-weight: 700; font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
+.blk { text-align: right; font-variant-numeric: tabular-nums; }
+.blk.has { color: var(--block); font-weight: 700; }
+.r-err { color: var(--risk); font-size: 12px; }
+
+/* Collapsible initiative sections */
+.isec { border: 1px solid var(--grid); border-radius: 8px; background: var(--bg); }
+.isec > summary.isum { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(160px, 2fr) 140px 64px; gap: 14px; align-items: center; padding: 14px 16px; cursor: pointer; list-style: none; border-radius: 8px; }
+.isec > summary::-webkit-details-marker { display: none; }
+.isec > summary:hover { background: var(--panel); }
+.isec[open] > summary { border-bottom: 1px solid var(--grid); border-radius: 8px 8px 0 0; background: var(--panel); }
+.isec > summary:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.isum-name { display: grid; gap: 2px; min-width: 0; }
+.isum-name .t { font-size: 18px; font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
+.isum-name .t::before { content: "▸"; display: inline-block; width: 1.1em; font-size: 15px; color: var(--muted); transition: transform 0.15s; }
+.isec[open] .isum-name .t::before { transform: rotate(90deg); }
+.isum-name .m { font-size: 12px; color: var(--muted); padding-left: 1.4em; }
+.isum-prog { display: grid; gap: 4px; }
+.isum-prog .c { font-size: 12px; color: var(--muted); }
+/* Workstream status: green / yellow / red dot with its label, then the reasons */
+.isum-risk { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-left: 1.4em; }
+.rag { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; border-radius: 10px; padding: 2px 9px 2px 7px; white-space: nowrap; }
+.rag i { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.rag-green { color: var(--ok); background: var(--chip-ok); }
+.rag-amber { color: var(--warn-ink); background: var(--chip-warn); }
+.rag-red { color: var(--block); background: var(--chip-block); }
+.rag-grey { color: var(--muted); background: var(--chip-todo); }
+.fc { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.fc.warn { color: var(--warn-ink); font-weight: 600; }
+.fc.late { color: var(--block); font-weight: 600; }
+.isum-risk .why { flex: 1 1 320px; min-width: 0; }
+.why { font-size: 12.5px; color: var(--ink); }
+@media (max-width: 820px) { .isum-risk { padding-left: 0; } }
+/* Workstream target end in the section header */
+.isum-due { display: grid; gap: 1px; }
+.isum-due .lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ibody { padding: 16px; display: grid; gap: 16px; }
+#detail { gap: 14px; }
+@media (max-width: 820px) {
+  .isec > summary.isum { grid-template-columns: 1fr auto; grid-template-areas: "name pct" "prog prog" "due due"; gap: 8px 12px; }
+  .isum-name { grid-area: name; } .isum-prog { grid-area: prog; } .isec .pct { grid-area: pct; } .isum-due { grid-area: due; }
+  .ibody { padding: 12px; }
+}
+
+
+/* Expandable epic rows: a red stripe marks any epic holding blocked or waiting work */
+.erow { border-bottom: 1px solid var(--grid); }
+.erow:last-child { border-bottom: 0; }
+.erow > summary.row { border-bottom: 0; cursor: pointer; list-style: none; }
+.erow > summary::-webkit-details-marker { display: none; }
+.erow > summary:hover, .erow[open] > summary { background: var(--panel); }
+.erow > summary:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.erow .rname .t::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); transition: transform 0.15s; }
+.erow[open] .rname .t::before { transform: rotate(90deg); }
+.erow .rname .m { padding-left: 1.1em; min-width: 0; }
+.edesc { display: block; overflow-wrap: anywhere; }
+.etag { display: block; }
+.rname .m .late { color: var(--block); font-weight: 600; }
+.erow.has-block > summary { box-shadow: inset 4px 0 0 var(--block); }
+.blkchip { display: inline-block; font-size: 12px; font-weight: 700; color: var(--block); background: var(--chip-block); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.ebody { padding: 4px 14px 16px; background: var(--panel); display: grid; gap: 8px; }
+.ebody .elink { font-size: 13px; }
+.tw { overflow-x: auto; border: 1px solid var(--grid); border-radius: 6px; background: var(--bg); }
+.itable { border-collapse: collapse; width: 100%; font-size: 13px; }
+.itable th, .itable td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.itable th { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); background: var(--panel); white-space: nowrap; }
+.itable tr:last-child td { border-bottom: 0; }
+.itable td.sum { min-width: 240px; overflow-wrap: anywhere; }
+.itable td.nw { white-space: nowrap; }
+.etools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.etools label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.linkbtn { font: inherit; font-size: 13px; color: var(--link); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.linkbtn:hover { text-decoration: underline; }
+
+/* Detail */
+.detail { display: grid; gap: 16px; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.lists > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.ilist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--grid); border-radius: 6px; }
+.ilist li { padding: 8px 12px; border-bottom: 1px solid var(--grid); display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.ilist li:last-child { border-bottom: 0; }
+.ilist .s { overflow-wrap: anywhere; }
+.ilist .e { grid-column: 2; font-size: 12px; color: var(--muted); }
+.more { font-size: 12px; color: var(--muted); }
+.none { color: var(--muted); font-size: 13px; padding: 8px 0; margin: 0; }
+
+.loading-state { opacity: 0.55; transition: opacity 0.2s; }
+.skeleton { color: var(--muted); padding: 24px 0; }
+footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--grid); padding-top: 12px; }
+
+@media (max-width: 820px) {
+  .rhead { display: none; }
+  .row { grid-template-columns: 1fr auto; grid-template-areas: "name pct" "prog prog" "blk blk"; gap: 8px 12px; }
+  .rname { grid-area: name; } .rprog { grid-area: prog; } .pct { grid-area: pct; } .chips { grid-area: chips; } .blk { grid-area: blk; }
+  .rows.no-blk .row { grid-template-columns: 1fr auto; grid-template-areas: "name pct" "prog prog"; }
+  .rows.no-blk.with-due .row { grid-template-columns: 1fr auto; grid-template-areas: "name pct" "prog prog" "due due"; }
+  .rows.with-due .tend { grid-area: due; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page">
+  <header class="head">
+    <div class="titles">
+      <span class="eyebrow">FullCourt Enterprise</span>
+      <h1>Workstream Dashboard</h1>
+      <span class="muted" id="subtitle">Loading from Jira…</span>
+    </div>
+    <div class="controls">
+      <button type="button" class="btn" id="refresh">Refresh</button>
+    </div>
+  </header>
+
+  <div id="notice" hidden></div>
+
+  <main id="main" style="display: grid; gap: 28px;">
+    <div class="skeleton" id="skeleton">Loading workstreams from Jira…</div>
+    <div id="content" hidden style="display: grid; gap: 28px;">
+      <section class="detail" id="detail"></section>
+    </div>
+  </main>
+
+  <footer>
+    <div style="font-weight: 600; margin-bottom: 6px;">How Jira statuses map to the 5 status buckets</div>
+    <table style="border-collapse: collapse; font-size: 12px;">
+      <thead><tr><th style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); font-weight: 600;">Bucket</th><th style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); font-weight: 600;">Jira statuses</th></tr></thead>
+      <tbody>
+        <tr><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); white-space: nowrap; font-weight: 600;"><i style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--p-done);"></i>Closed</td><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted);">Closed, Resolved, Archived, Transferred to Support</td></tr>
+        <tr><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); white-space: nowrap; font-weight: 600;"><i style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--p-qa);"></i>In QA</td><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted);">In Testing, Ready for UAT, Deployed to UAT, Testing on UAT, PM Review, Ready for Production</td></tr>
+        <tr><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); white-space: nowrap; font-weight: 600;"><i style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--p-cc);"></i>Code complete</td><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted);">Code Review, Build Needed, Ready To Test</td></tr>
+        <tr><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); white-space: nowrap; font-weight: 600;"><i style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--p-dev);"></i>In Dev</td><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted);">In Dev, In Progress, Reopened, Functional Design, Technical Design, and any other status in Jira's "In Progress" category</td></tr>
+        <tr><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted); white-space: nowrap; font-weight: 600;"><i style="display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--todo);"></i>Not started</td><td style="padding: 4px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; text-align: left; color: var(--muted);">Open, Ready for Dev, Open (migrated), the blocked statuses On Hold, Waiting for Info and Requirements clarification, and any other status in Jira's "To Do" category</td></tr>
+      </tbody>
+    </table>
+    <div style="font-weight: 600; margin: 14px 0 6px;">How the workstream status is set</div>
+    <ul style="margin: 0; padding-left: 18px; display: grid; gap: 2px;">
+      <li><b>Velocity</b> = stories and bugs closed in the last 6 weeks ÷ 6. <b>Forecast finish</b> = today + open stories and bugs ÷ velocity.</li>
+      <li><b>At risk</b> (red): the forecast finish is more than 2 weeks after the target end; or the target end passed with open stories or bugs; or no stories or bugs were closed in the last 6 weeks and 8 weeks or less are left.</li>
+      <li><b>Caution</b> (yellow): the forecast finish is 1 day to 2 weeks after the target end; or no stories or bugs were closed in the last 6 weeks; or more stories and bugs were added than closed in the last 4 weeks; or an epic ends after the workstream target end, has no work items or has no target end; or a work item is blocked (a status such as On Hold or Waiting for Info).</li>
+      <li><b>On track</b> (green): none of the conditions above.</li>
+    </ul>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Configuration ----
+  // To add an initiative, append an entry: id (used in the page link #id), name, Jira space, due (workstream target end, YYYY-MM-DD), and its epic keys
+  // (or parents: Jira Initiative keys whose child epics are used).
+  const INITIATIVES = [
+    {
+      id: "attorney", name: "Attorney - Feature Development", space: "AAT", owner: "Ivan Jezdovic", due: "2027-01-29",
+      // Status and forecast only: Code complete and In QA count as done, the same as Closed (see risk()).
+      doneAt: "cc",
+      epics: ["AAT-1374", "AAT-883", "AAT-1870", "AAT-1871", "AAT-540", "AAT-542", "AAT-431",
+        "AAT-1872", "AAT-1873", "AAT-1874", "AAT-1747", "AAT-1748", "AAT-1743", "AAT-1585", "ACT-2882", "AAT-539"]
+    },
+    {
+      // Built from the Jira Initiative AAT-389 "Phase II (d): Product review with user interaction"; its child epics are picked up from Jira automatically.
+      id: "attorney-golive", name: "Attorney - Go Live", space: "AAT", due: "2027-06-14",
+      // Planned start: the team works on Attorney - Feature Development until then (see risk()).
+      start: "2027-02-01",
+      parents: ["AAT-389"], epics: []
+    },
+    {
+      // Built from the Jira Initiative ACT-9705 "Cloud Integration Initiative"; its child epics are picked up from Jira automatically.
+      id: "cloud-migration", name: "Cloud Migration", space: "ACT", owner: "Brian Pietravalle", due: "2027-03-21",
+      parents: ["ACT-9705"], epics: [],
+      // optional: epics shown in the list with their own progress, but left out of the initiative's totals and percent done.
+      optional: ["ACT-10204"]
+    },
+    {
+      // ACT-9722 regression of new and rebuilt features, ACT-9723 regression of existing modules and carry-forward fixes, ACT-9283 unit test and regression testing, ACT-9424 regression test failures.
+      id: "fce11", name: "FCE 11 Stabilization", space: "ACT", due: "2027-01-29",
+      epics: ["ACT-9722", "ACT-9723", "ACT-9283", "ACT-9424"]
+    }
+  ];
+  const isRel = (x) => x && x.kind === "releases";
+  const unitOf = (x) => isRel(x) ? "release" : "epic";
+  const REL_PAGES = 20; // up to 2,000 work items across unreleased releases
+  // Operations outside the connector's direct tools run through executeRead.
+  const EXEC_TOOL = "executeRead";
+  const VERSIONS_OP = "getJiraProjectVersions";
+  const SERVER = "Atlassian MCP";
+  const TOOL = "searchJiraIssuesUsingJql";
+  const CLOUD_ID = "neumo.atlassian.net";
+  const BROWSE = "https://neumo.atlassian.net/browse/";
+  const BLOCKED = new Set(["Waiting for Info", "On Hold", "Blocked", "Requirements clarification", "Pending", "Impeded"]);
+  // Five buckets: Not started, In dev, Code complete, In QA, Closed.
+  // Closed = Jira's "done" category (Closed, Resolved, Archived) plus these: the delivery team no longer owns the work.
+  const CLOSED = new Set(["Transferred to Support"]);
+  // Not started = every status in Jira's "to do" category (Open, Ready for Dev, ...) that PIPE does not list, the BLOCKED
+  // statuses (still counted as blocked), plus these, which Jira puts in "in progress" but are not started (old migrated items).
+  const NOT_STARTED = new Set(["Open (migrated)"]);
+  // The open buckets, from the workflow shared by ACT, AAT and FCE. Listed closest-to-release first (the bar order).
+  // Any in-progress status not listed here falls in "In dev". A status listed here counts as started even when Jira puts it in "to do".
+  const PIPE = [
+    { k: "qa", label: "In QA", short: "in QA", statuses: ["In Testing", "Ready for UAT", "Deployed to UAT", "Testing on UAT", "PM Review", "Ready for Production"] },
+    { k: "cc", label: "Code complete", short: "code complete", statuses: ["Code Review", "Build Needed", "Ready To Test"] },
+    { k: "dev", label: "In Dev", short: "in Dev", statuses: ["In Dev", "In Progress", "Reopened", "Functional Design", "Technical Design"] }
+  ];
+  const PIPE_OF = new Map(PIPE.flatMap((p) => p.statuses.map((s) => [s, p.k])));
+  const PIPE_BY = new Map(PIPE.map((p) => [p.k, p]));
+  const FLOW = ["dev", "cc", "qa"].map((k) => PIPE_BY.get(k)); // workflow order
+  const MAX_PAGES = 10;
+  const LIST_MAX = 8;      // items shown per list on the page
+  const CHILD_FIELDS = ["summary", "status", "issuetype", "assignee", "parent", "created", "updated", "statuscategorychangedate"];
+  const REL_FIELDS = CHILD_FIELDS.concat(["fixVersions", "priority"]);
+  const EPIC_FIELDS = ["summary", "status", "issuetype", "assignee", "parent", "duedate", "updated", "created", "description"];
+
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  };
+
+  // data: initiative id -> { epics, items, error, capped }
+  const state = { sel: null, data: new Map(), storedAt: null, loaded: false, openSecs: new Set() };
+
+  // ---- Dates ----
+  const DAY = 864e5;
+  function parseJira(s) {
+    if (!s) return null;
+    const d = new Date(String(s).replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+    return isNaN(d) ? null : d;
+  }
+  function isoDay(d) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); }
+  function startOf(dayStr) { return new Date(dayStr + "T00:00:00"); }
+  const fmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+  const fmtY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const fmtT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  function daysAgo(d) { return Math.floor((Date.now() - d.getTime()) / DAY); }
+
+  // All initiative sections start collapsed; a #id link opens that one. Open state lasts for the visit only.
+  function saveOpen() { /* not persisted: sections start collapsed on every load */ }
+  (function initOpen() {
+    state.openSecs = new Set();
+    const h = location.hash.replace("#", "");
+    if (INITIATIVES.some((x) => x.id === h)) state.openSecs.add(h);
+  })();
+  function openSection(id) {
+    state.openSecs.add(id); saveOpen();
+    try { history.replaceState(null, "", "#" + id); } catch (e) { /* ignore */ }
+    const el = $("sec-" + id);
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+  window.addEventListener("hashchange", () => { const h = location.hash.replace("#", ""); if (state.loaded && INITIATIVES.some((x) => x.id === h)) openSection(h); });
+  $("refresh").addEventListener("click", () => load(true));
+
+  // ---- Data ----
+  let mcp = null, seq = 0;
+
+  async function fetchAll(jql, fields, refresh, maxPages) {
+    const out = [];
+    let token = null, pages = 0, oldest = null;
+    do {
+      const input = { cloudId: CLOUD_ID, jql, fields, maxResults: 100, responseContentFormat: "markdown" };
+      if (token) input.nextPageToken = token;
+      const res = await mcp.callTool(SERVER, TOOL, input, { cache: refresh ? { staleTime: 0, gcTime: 864e5, refresh: true } : { staleTime: 15 * 6e4, gcTime: 864e5 } });
+      const p = res.payload || {};
+      out.push(...((p.issues && p.issues.nodes) || []));
+      const at = res.cache ? res.cache.storedAt : Date.now();
+      oldest = oldest === null ? at : Math.min(oldest, at);
+      const info = (p.issues && p.issues.pageInfo) || {};
+      token = info.hasNextPage && info.endCursor ? info.endCursor : null;
+      pages++;
+    } while (token && pages < (maxPages || MAX_PAGES));
+    return { nodes: out, storedAt: oldest, capped: !!token };
+  }
+
+  function stage(statusName, catKey) {
+    if (catKey === "done" || CLOSED.has(statusName)) return "done";
+    if (BLOCKED.has(statusName)) return "block";
+    if (NOT_STARTED.has(statusName)) return "todo";
+    if (catKey === "indeterminate" || PIPE_OF.has(statusName)) return "prog";
+    return "todo";
+  }
+  // Delivery stage of an open item: its PIPE key, or null when done, blocked or not started.
+  function pipeOf(stg, statusName) {
+    if (stg === "prog") return PIPE_OF.get(statusName) || "dev";
+    return null;
+  }
+  function normItem(n) {
+    const f = n.fields || {}, st = f.status || {};
+    const stg = stage(st.name, (st.statusCategory && st.statusCategory.key) || "new");
+    return {
+      key: n.key, url: BROWSE + n.key, summary: f.summary || "", status: st.name || "Unknown",
+      type: (f.issuetype && f.issuetype.name) || "", assignee: (f.assignee && f.assignee.displayName) || "Unassigned",
+      stage: stg, pipe: pipeOf(stg, st.name),
+      epic: f.parent ? f.parent.key : null, priority: f.priority && f.priority.name ? f.priority.name.split(" ")[0] : "",
+      created: parseJira(f.created), updated: parseJira(f.updated), catChanged: parseJira(f.statuscategorychangedate)
+    };
+  }
+  // One-line description of an epic: the first line of real text in its Jira description (markdown, or HTML for rich content),
+  // without list marks, headings, bold marks or a leading label such as "Goal." or "Business goal:".
+  function firstLine(raw) {
+    let s = String(raw || "");
+    if (!s.trim()) return "";
+    if (/^\s*</.test(s)) {
+      s = s.replace(/<(br|\/p|\/li|\/h\d|\/div|\/tr)\b[^>]*>/gi, "\n");
+      s = new DOMParser().parseFromString(s, "text/html").body.textContent || "";
+    }
+    const lines = s.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").split(/\n+/).filter((l) => !/^\s*#{1,6}\s/.test(l)).map((l) => l
+      .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]{1,3}/g, "")
+      .replace(/^(?:goal|business goal|summary|description|overview|purpose|objective)\s*[.:]\s*/i, "")
+      .replace(/\s+/g, " ").trim()).filter((l) => l.length > 2 && !/^\|/.test(l) && !/^[-|: ]+$/.test(l));
+    return (lines[0] || "").slice(0, 400);
+  }
+  function normEpic(n) {
+    const f = n.fields || {}, st = f.status || {};
+    return { key: n.key, url: BROWSE + n.key, summary: f.summary || n.key, status: st.name || "Unknown", owner: (f.assignee && f.assignee.displayName) || "Unassigned", due: f.duedate || null,
+      created: parseJira(f.created), desc: firstLine(f.description), type: (f.issuetype && f.issuetype.name) || "Epic" };
+  }
+
+  // Release buckets: each unreleased fix version is a group; a work item in several unreleased releases counts in each of them,
+  // but only once in the initiative's totals.
+  // The release list comes from the project's unreleased versions (archived ones are left out).
+  async function fetchVersions(project, refresh) {
+    const out = [];
+    let startAt = 0;
+    for (let page = 0; page < 10; page++) {
+      const res = await mcp.callTool(SERVER, EXEC_TOOL,
+        { name: VERSIONS_OP, cloudId: CLOUD_ID, inputs: { projectIdOrKey: project, status: ["unreleased"], startAt, maxResults: 100 } },
+        { cache: refresh ? { staleTime: 0, gcTime: 6048e5, refresh: true } : { staleTime: 60 * 6e4, gcTime: 6048e5 } });
+      const p = res.payload || {}, d = p.data || p;
+      const vals = d.values || [];
+      out.push(...vals);
+      if (d.isLast !== false || !vals.length) break;
+      startAt += vals.length;
+    }
+    return out.filter((v) => !v.released && !v.archived);
+  }
+  function backlogJql(init) {
+    return "project = " + init.project + " AND fixVersion is EMPTY AND statusCategory != Done AND issuetype in (" + init.backlogTypes.map((t) => '"' + t + '"').join(", ") + ") ORDER BY key";
+  }
+  async function loadReleases(init, refresh) {
+    const [versions, bl] = await Promise.all([
+      fetchVersions(init.project, refresh),
+      init.backlogTypes && init.backlogTypes.length ? fetchAll(backlogJql(init), REL_FIELDS, refresh, REL_PAGES) : Promise.resolve(null)
+    ]);
+    const live = new Map(versions.map((v) => ["v" + v.id, relGroup(init, v)]));
+    const jql = "project = " + init.project + " AND fixVersion in (" + versions.map((v) => v.id).join(",") + ") AND issuetype not in subTaskIssueTypes() AND issuetype != Epic ORDER BY key";
+    const r = versions.length ? await fetchAll(jql, REL_FIELDS, refresh, REL_PAGES) : { nodes: [], storedAt: Date.now(), capped: false };
+    const used = new Set();
+    const items = r.nodes.map((n) => {
+      const it = normItem(n);
+      it.buckets = ((n.fields && n.fields.fixVersions) || []).map((v) => "v" + v.id).filter((k) => live.has(k));
+      it.buckets.forEach((k) => used.add(k));
+      return it;
+    }).filter((it) => it.buckets.length);
+    const byDate = (a, b) => (a.releaseDate || "9999").localeCompare(b.releaseDate || "9999") || a.summary.localeCompare(b.summary);
+    const all = [...live.values()].sort(byDate);
+    const epics = all.filter((g) => used.has(g.key));
+    const order = new Map(epics.map((e, i) => [e.key, i]));
+    items.forEach((it) => { it.buckets.sort((a, b) => order.get(a) - order.get(b)); it.epic = it.buckets[0]; });
+    // Backlog bucket last: defects waiting for a release decision.
+    if (bl && bl.nodes.length) {
+      epics.push({ key: "backlog", summary: "Backlog", isBacklog: true, releaseDate: null,
+        url: "https://neumo.atlassian.net/issues/?jql=" + encodeURIComponent(backlogJql(init)),
+        meta: "Open " + init.backlogTypes.join(", ").toLowerCase().replace(/bug/, "defects") + " not yet assigned to a release", linkLabel: "the backlog" });
+      bl.nodes.forEach((n) => { const it = normItem(n); it.buckets = ["backlog"]; it.epic = "backlog"; items.push(it); });
+    }
+    return { kind: "releases", epics, emptyGroups: all.filter((g) => !used.has(g.key)), items, capped: r.capped || !!(bl && bl.capped),
+      storedAt: Math.min(r.storedAt, bl ? bl.storedAt : Infinity) };
+  }
+  function relGroup(init, v) {
+    const due = v.releaseDate ? startOf(v.releaseDate) : null;
+    const days = due ? Math.round((due - startOf(isoDay(new Date()))) / DAY) : null;
+    const when = due ? "Release date " + fmtY.format(due) + (days < 0 ? " · " + (-days) + " days past date" : days === 0 ? " · today" : " · in " + days + " days") : "No release date";
+    const note = String(v.description || "").replace(/\s+/g, " ").trim();
+    return { key: "v" + v.id, versionId: v.id, summary: v.name, releaseDate: v.releaseDate || null, overdue: days !== null && days < 0,
+      url: "https://neumo.atlassian.net/projects/" + init.project + "/versions/" + v.id + "/tab/release-report-all-issues",
+      meta: when + (note ? " · " + (note.length > 110 ? note.slice(0, 110) + "…" : note) : ""), linkLabel: "this release" };
+  }
+
+  async function loadOne(init, refresh) {
+    if (isRel(init)) return loadReleases(init, refresh);
+    if (init.parents && init.parents.length) return loadParents(init, refresh);
+    const list = init.epics.join(",");
+    const [ep, ch] = await Promise.all([
+      fetchAll("key in (" + list + ")", EPIC_FIELDS, refresh),
+      fetchAll("parent in (" + list + ") AND issuetype not in subTaskIssueTypes() ORDER BY key", CHILD_FIELDS, refresh)
+    ]);
+    const byKey = new Map(ep.nodes.map((n) => [n.key, normEpic(n)]));
+    // A Story listed as a group has no children except sub-tasks, so its sub-tasks are its work items.
+    const stories = [...byKey.values()].filter((e) => e.type && e.type !== "Epic" && e.type !== "Initiative").map((e) => e.key);
+    const st = stories.length ? await fetchAll("parent in (" + stories.join(",") + ") AND issuetype in subTaskIssueTypes() ORDER BY key", CHILD_FIELDS, refresh) : null;
+    const nodes = st ? ch.nodes.concat(st.nodes) : ch.nodes;
+    return {
+      epics: init.epics.map((k) => byKey.get(k) || { key: k, url: BROWSE + k, summary: k, status: "Not found", owner: "", missing: true }),
+      items: nodes.map(normItem), capped: ch.capped || !!(st && st.capped), storedAt: Math.min(ep.storedAt, ch.storedAt, st ? st.storedAt : Infinity)
+    };
+  }
+
+  // Epics under Jira Initiatives (e.g. one Initiative per phase): epics in Initiative order, then by key.
+  async function loadParents(init, refresh) {
+    const list = init.parents.join(",");
+    const [pa, ep] = await Promise.all([
+      fetchAll("key in (" + list + ")", EPIC_FIELDS, refresh),
+      fetchAll("parent in (" + list + ") AND issuetype = Epic ORDER BY key", EPIC_FIELDS, refresh)
+    ]);
+    const names = new Map(pa.nodes.map((n) => [n.key, (n.fields && n.fields.summary) || n.key]));
+    const rank = new Map(init.parents.map((k, i) => [k, i]));
+    const epics = ep.nodes.map((n) => {
+      const e = normEpic(n), pk = n.fields && n.fields.parent ? n.fields.parent.key : null;
+      // Phase label only when the initiative spans several Jira Initiatives (one per phase).
+      e.parentKey = pk; e.phase = init.parents.length > 1 ? String(names.get(pk) || pk || "").replace(/^.*\b(phase\s+\S+)\s*$/i, "$1") : "";
+      return e;
+    }).sort((a, b) => (rank.get(a.parentKey) ?? 99) - (rank.get(b.parentKey) ?? 99) || a.key.localeCompare(b.key, undefined, { numeric: true }));
+    if (!epics.length) return { epics, items: [], capped: false, storedAt: Math.min(pa.storedAt, ep.storedAt) };
+    const ch = await fetchAll("parent in (" + epics.map((e) => e.key).join(",") + ") AND issuetype not in subTaskIssueTypes() ORDER BY key", CHILD_FIELDS, refresh);
+    return { epics, items: ch.nodes.map(normItem), capped: ch.capped || ep.capped, storedAt: Math.min(pa.storedAt, ep.storedAt, ch.storedAt) };
+  }
+
+  async function load(refresh) {
+    const my = ++seq;
+    if (!mcp) return;
+    $("main").classList.add("loading-state");
+    $("refresh").disabled = true;
+    hideNotice();
+    const results = await Promise.all(INITIATIVES.map((init) => loadOne(init, refresh).then((r) => addReached(init, r, refresh)).then((r) => [init.id, markOptional(init, r)], (err) => [init.id, { error: err, epics: [], items: [] }])));
+    if (my !== seq) return;
+    const errs = results.filter(([, r]) => r.error);
+    if (errs.length === results.length) {
+      showError(errs[0][1].error);
+    } else {
+      state.data = new Map(results);
+      state.storedAt = Math.min(...results.filter(([, r]) => !r.error).map(([, r]) => r.storedAt));
+      state.loaded = true;
+      const capped = results.filter(([, r]) => r.capped).map(([id]) => nameOf(id));
+      if (capped.length) showNotice("Not every work item could be loaded for: " + esc(capped.join(", ")) + ". Counts there are incomplete.", false);
+      $("skeleton").hidden = true; $("content").hidden = false;
+      render();
+    }
+    $("main").classList.remove("loading-state");
+    $("refresh").disabled = false;
+  }
+
+  // ---- Derived ----
+  // Optional epics (init.optional): their work items are flagged so initiative totals can leave them out.
+  function markOptional(init, r) {
+    const opt = new Set(init.optional || []);
+    if (!opt.size || !r || r.error) return r;
+    (r.epics || []).forEach((e) => { if (opt.has(e.key)) e.optional = true; });
+    (r.items || []).forEach((i) => { if (opt.has(i.epic)) i.optional = true; });
+    return r;
+  }
+  // Work items that count toward an initiative's totals (optional epics left out).
+  const counted = (d) => d.items.filter((i) => !i.optional);
+  const nameOf = (id) => (INITIATIVES.find((x) => x.id === id) || {}).name || id;
+  function tally(items) {
+    const t = { total: items.length, done: 0, prog: 0, block: 0, todo: 0, pipe: {} };
+    items.forEach((i) => { t[i.stage]++;
+      if (i.pipe) t.pipe[i.pipe] = (t.pipe[i.pipe] || 0) + 1; });
+    t.pct = t.total ? Math.round((t.done / t.total) * 100) : 0;
+    return t;
+  }
+  const inGroup = (i, key) => (i.buckets ? i.buckets.includes(key) : i.epic === key);
+  const groupItems = (d, key) => d.items.filter((i) => inGroup(i, key));
+  // Releases keep their calendar order; epics sort by activity.
+  function epicRows(d) {
+    const rows = d.epics.map((e) => ({ e, t: tally(groupItems(d, e.key)) }));
+    if (d.kind === "releases") return rows;
+    return rows // by target end date (earliest first); epics with no date last
+      .sort((a, b) => (a.e.due || "9999-12-31").localeCompare(b.e.due || "9999-12-31") || a.e.key.localeCompare(b.e.key, undefined, { numeric: true }));
+  }
+  // Epic timeline: target end (Jira Due date), time left, and a "today" marker placed by the share of time used
+  // from epic start (created in Jira) to target end. No "behind schedule" label is shown.
+  // Time to target end, shown only up to 4 weeks: "5 days", "2 weeks and 2 days". Further out, the date alone is shown.
+  const SHOW_LEFT_DAYS = 28;
+  const timeLeft = (n) => n > 6 ? plural(Math.floor(n / 7), "week") + (n % 7 ? " and " + plural(n % 7, "day") : "") : plural(n, "day");
+  function timeline(e, t) {
+    if (!e.due) return { mark: "", cell: '<span class="tend none"><span class="d">No date</span></span>' };
+    const due = startOf(e.due), today = startOf(isoDay(new Date()));
+    const left = Math.round((due - today) / DAY);
+    const done = (t.total && t.done === t.total) || /^(done|closed|resolved)$/i.test(e.status || "");
+    const start = e.created && e.created < due ? startOf(isoDay(e.created)) : null;
+    const used = start ? Math.max(0, Math.min(1, (today - start) / (due - start))) : null;
+    let cls = "", when;
+    if (done) when = ""; // closed: date only, no "done" text
+    else if (left < 0) { cls = "late"; when = plural(-left, "day") + " past"; }
+    else if (left === 0) { cls = "late"; when = "due today"; }
+    else {
+      when = left > SHOW_LEFT_DAYS ? "" : "in " + timeLeft(left);
+    }
+    const tip = used !== null ? Math.round(used * 100) + "% of the time from " + fmtY.format(start) + " to target end is used; " + (t.total ? t.pct + "% of the work is done" : "no work items yet") : "";
+    const mark = ""; // no "today" marker on the progress bar
+    return { mark, cell: '<span class="tend ' + cls + '"' + (tip ? ' title="' + esc(tip) + '"' : "") + '><span class="d">' + esc(fmtY.format(due)) + "</span>" + (when ? '<span class="w">' + esc(when) + "</span>" : "") + "</span>" };
+  }
+  // Under the epic name: the first line of its description (wraps when long), then any phase, Optional or not-found tags.
+  function epicLine(e) {
+    const tags = [e.phase, e.missing ? "not found in Jira" : "", e.optional ? "Optional: not counted in workstream totals" : ""].filter(Boolean).join(" · ");
+    return (e.desc ? '<span class="edesc">' + esc(e.desc) + "</span>" : "") + (tags ? '<span class="etag">' + esc(tags) + "</span>" : "");
+  }
+  // Progress cell of an epic or release row (epics get the "today" marker), then the Target end cell for epics.
+  function epicProg(e, et) {
+    const tl = e.meta ? null : timeline(e, et);
+    const counts = et.total ? et.done + " of " + et.total + " done" + esc(flowText(et)) : "No work items yet";
+    return '<span class="rprog">' + (et.total || (tl && tl.mark) ? '<span class="tbar"><span class="bar">' + barHtml(et) + "</span>" + (tl ? tl.mark : "") + "</span>" : "") +
+      '<span class="c num">' + counts + "</span></span>" + (tl ? tl.cell : "");
+  }
+  const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+
+  // ---- Render ----
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function barHtml(t) {
+    if (!t.total) return "";
+    const w = (n) => (n / t.total * 100).toFixed(2) + "%";
+    const seg = (cls, n, label) => n ? '<span class="' + cls + '" style="width:' + w(n) + '" title="' + esc(label + ": " + n) + '"></span>' : "";
+    // Closed, then In QA, Code complete, In dev; the grey rest is not started (blocked items included).
+    return seg("d", t.done, "Closed") + PIPE.map((p) => seg("s-" + p.k, t.pipe[p.k] || 0, p.label)).join("");
+  }
+  // Open work by stage in workflow order, e.g. "3 dev · 1 review · 2 code complete".
+  function flowText(t) {
+    const parts = FLOW.filter((p) => t.pipe[p.k]).map((p) => t.pipe[p.k] + " " + p.short);
+    return parts.length ? " · " + parts.join(" · ") : "";
+  }
+  function render() {
+    $("subtitle").textContent = plural(INITIATIVES.length, "workstream") + (state.storedAt ? " · Jira data as of " + fmtT.format(new Date(state.storedAt)) : "");
+    renderDetail();
+  }
+
+
+  // ---- Initiative sections: one collapsible section per initiative ----
+  function groupsMeta(x, d) {
+    if (isRel(x)) {
+      if (!d || !d.epics) return "Unreleased releases · " + x.space;
+      const n = d.epics.filter((e) => !e.isBacklog).length, b = d.epics.find((e) => e.isBacklog);
+      return plural(n, "unreleased release") + (b ? " + backlog" : "") + " · " + x.space;
+    }
+    if (x.parents) return (d && d.epics ? plural(d.epics.length, "epic") + " in " : "") + (x.parents.length > 1 ? plural(x.parents.length, "phase") : x.parents[0]) + " · " + x.space;
+    return plural(x.epics.length, "epic") + " · " + x.space;
+  }
+  function sectionHead(x, d) {
+    if (d.error) return '<span class="isum-name"><span class="t">' + esc(x.name) + '</span><span class="m">Couldn’t load from Jira (' + esc(d.error.code || "error") + ')</span></span>';
+    const t = tally(counted(d)), r = risk(x, d);
+    return '<span class="isum-name"><span class="t">' + esc(x.name) + '</span><span class="m">' + esc(groupsMeta(x, d)) + "</span></span>" +
+      '<span class="isum-prog"><span class="bar">' + barHtml(t) + '</span><span class="c num">' + t.done + " of " + t.total + " done" + esc(flowText(t)) + "</span></span>" +
+      '<span class="isum-due"><span class="lbl">Target end</span>' + timeline({ due: x.due }, t).cell + forecastHtml(r) + "</span>" +
+      '<span class="pct">' + (t.total ? t.pct + "%" : "—") + "</span>" + riskHtml(r);
+  }
+
+  // ---- Workstream status: On track / Caution / At risk (and Not started before a planned start), always with its reasons ----
+  // Velocity = stories and bugs closed in the last RISK.velWeeks weeks ÷ RISK.velWeeks. Forecast finish = today + open stories and bugs ÷ velocity.
+  // Closed date = the date the item entered Jira's "done" category.
+  const VEL_TYPES = new Set(["Story", "Bug"]);
+  const RISK = { velWeeks: 6, scopeWeeks: 4, lateCautionDays: 14, shortWeeks: 8, startWarnWeeks: 4 };
+  const RAG = { green: "On track", amber: "Caution", red: "At risk", grey: "Not started" };
+  // Workstreams with doneAt: "cc": the work items that first reached Code complete or a later status in the last N weeks,
+  // from Jira's status history (Jira has no code-complete date field). If this fails, the status falls back to Closed.
+  const REACHED_STATUSES = PIPE.filter((p) => p.k !== "dev").flatMap((p) => p.statuses).concat(["Closed", "Resolved", "Transferred to Support"]);
+  async function addReached(init, r, refresh) {
+    if (init.doneAt !== "cc" || !r || r.error || !r.epics) return r;
+    const keys = r.epics.filter((e) => !e.missing).map((e) => e.key);
+    if (!keys.length) return r;
+    const st = "(" + REACHED_STATUSES.map((s) => '"' + s + '"').join(", ") + ")";
+    const q = (days) => fetchAll("parent in (" + keys.join(",") + ") AND status CHANGED TO " + st + " AFTER -" + days + "d AND NOT status CHANGED TO " + st + " BEFORE -" + days + "d", ["status"], refresh);
+    try {
+      const [a, b] = await Promise.all([q(RISK.velWeeks * 7), q(RISK.scopeWeeks * 7)]);
+      r.reached = { [RISK.velWeeks]: new Set(a.nodes.map((n) => n.key)), [RISK.scopeWeeks]: new Set(b.nodes.map((n) => n.key)) };
+    } catch (e) { r.reachedErr = true; }
+    return r;
+  }
+  function risk(x, d) {
+    if (!x.due || !d || d.error) return null;
+    const all = counted(d), items = all.filter((i) => VEL_TYPES.has(i.type)), today = startOf(isoDay(new Date()));
+    const due = startOf(x.due);
+    // Done = Closed; with doneAt: "cc", also Code complete and In QA.
+    const cc = x.doneAt === "cc" && !!d.reached;
+    const isDone = (i) => i.stage === "done" || (cc && (i.pipe === "cc" || i.pipe === "qa"));
+    const did = cc ? "done" : "closed";
+    const open = items.filter((i) => !isDone(i)).length;
+    const weeksLeft = (due - today) / DAY / 7;
+    const since = (w) => today.getTime() - w * 7 * DAY;
+    const closedIn = (w) => cc ? items.filter((i) => isDone(i) && d.reached[w].has(i.key)).length
+      : items.filter((i) => i.stage === "done" && i.catChanged && i.catChanged.getTime() >= since(w)).length;
+    const addedIn = (w) => items.filter((i) => i.created && i.created.getTime() >= since(w)).length;
+    const num = (n) => (n < 10 ? Math.round(n * 10) / 10 : Math.round(n)).toString();
+    const sb = (n) => n === 1 ? "1 story or bug" : n + " stories and bugs";
+    const red = [], amber = [], info = [];
+    // Planning gaps: epics that end after the workstream, or have no work items or no target end.
+    const eps = (d.epics || []).filter((e) => !e.optional && !e.missing && !e.isBacklog);
+    const epDone = (e) => /^(done|closed|resolved)$/i.test(e.status || "");
+    const after = eps.filter((e) => e.due && e.due > x.due && !epDone(e)).length;
+    const empty = eps.filter((e) => !groupItems(d, e.key).length && !epDone(e)).length;
+    const noDate = eps.filter((e) => !e.due && !epDone(e)).length;
+    const gaps = [];
+    if (!all.length) gaps.push("No work items yet");
+    if (after) gaps.push(plural(after, "epic") + " end" + (after === 1 ? "s" : "") + " after the workstream target end");
+    if (empty) gaps.push(plural(empty, "epic") + " " + (empty === 1 ? "has" : "have") + " no work items");
+    if (noDate) gaps.push(plural(noDate, "epic") + " " + (noDate === 1 ? "has" : "have") + " no target end");
+    // Before the planned start (x.start): grey "Not started"; the velocity rules do not apply and planning gaps are notes,
+    // until RISK.startWarnWeeks before the start, when open planning gaps give Caution.
+    const start = x.start ? startOf(x.start) : null;
+    if (start && today < start) {
+      const wks = (start - today) / DAY / 7, warn = gaps.length && wks <= RISK.startWarnWeeks;
+      const lead = "Planned start " + fmtY.format(start) + (wks <= RISK.startWarnWeeks ? " (in " + timeLeft(Math.round(wks * 7)) + ")" : "");
+      return { level: warn ? "amber" : "grey", reasons: [lead].concat(gaps.length ? [(warn ? "Not ready to start: " : "Notes: ") + gaps.join("; ").replace(/^No /, "no ")] : []) };
+    }
+    let forecast = null;
+    if (!items.length) amber.push("No stories or bugs yet");
+    else if (!open) info.push("All stories and bugs are " + did);
+    else if (weeksLeft < 0) red.push("Target end passed with " + sb(open) + " open");
+    else {
+      const W = RISK.velWeeks, c = closedIn(W), vel = c / W;
+      if (!c) (weeksLeft <= RISK.shortWeeks ? red : amber).push("No velocity: no stories or bugs " + did + " in the last " + W + " weeks; " + sb(open) + " open");
+      else {
+        const fin = new Date(today.getTime() + Math.ceil((open / vel) * 7) * DAY);
+        const lateDays = Math.round((fin - due) / DAY);
+        forecast = { date: fin, lateDays };
+        const msg = "Velocity " + num(vel) + (num(vel) === "1" ? " story" : " stories") + " a week (" + c + " " + did + " in " + W + " weeks); " + sb(open) + " open; forecast finish " + fmtY.format(fin);
+        (lateDays > RISK.lateCautionDays ? red : lateDays > 0 ? amber : info).push(msg);
+      }
+      const S = RISK.scopeWeeks, sc = closedIn(S), sa = addedIn(S);
+      if (sa > sc) amber.push("Scope is growing: " + sa + " added and " + sc + " " + did + " in the last " + S + " weeks");
+    }
+    amber.push(...gaps.filter((g) => g !== "No work items yet"));
+    const blocked = all.filter((i) => i.stage === "block").length;
+    if (blocked) amber.push(plural(blocked, "blocked item"));
+    const level = red.length ? "red" : amber.length ? "amber" : "green";
+    const basis = cc ? "Done = Code complete" : x.doneAt === "cc" && d.reachedErr ? "Code complete history could not be loaded, so this status uses Closed only" : "";
+    return { level, reasons: red.concat(amber, info), forecast, basis };
+  }
+  function riskHtml(r) {
+    if (!r) return "";
+    return '<span class="isum-risk"><span class="rag rag-' + r.level + '"><i aria-hidden="true"></i>' + RAG[r.level] + "</span>" +
+      '<span class="why">' + (r.basis ? "<b>" + esc(r.basis) + ":</b> " : "") + esc(r.reasons.join(" · ")) + "</span></span>";
+  }
+  // Forecast finish under the workstream target end: yellow when up to 2 weeks late, red when later.
+  function forecastHtml(r) {
+    if (!r || !r.forecast) return "";
+    const L = r.forecast.lateDays;
+    return '<span class="fc' + (L > RISK.lateCautionDays ? " late" : L > 0 ? " warn" : "") + '">Forecast ' + esc(fmtY.format(r.forecast.date)) + "</span>";
+  }
+
+  const LEGEND = '<div class="legend">' + [["--p-done", "Closed"], ["--p-qa", "In QA"], ["--p-cc", "Code complete"], ["--p-dev", "In Dev"], ["--todo", "Not started"]]
+    .map(([v, n]) => '<span><i style="background: var(' + v + ')"></i>' + n + "</span>").join("") + "</div>";
+  function renderDetail() {
+    // Keep expanded epics open across re-renders (date change, refresh).
+    const openEpics = new Set([...document.querySelectorAll("#detail details.erow[open]")].map((el) => el.dataset.key));
+    $("detail").innerHTML = '<div class="sec-head"><h2>Workstreams</h2>' + LEGEND + '<div class="etools">' +
+      '<button type="button" class="linkbtn" id="sec-expand">Expand all</button><button type="button" class="linkbtn" id="sec-collapse">Collapse all</button></div></div>' +
+      INITIATIVES.map((x) => '<details class="isec" id="sec-' + esc(x.id) + '" data-id="' + esc(x.id) + '"' + (state.openSecs.has(x.id) ? " open" : "") + ">" +
+        '<summary class="isum">' + sectionHead(x, state.data.get(x.id)) + '</summary><div class="ibody" id="body-' + esc(x.id) + '"></div></details>').join("");
+    INITIATIVES.forEach((x) => {
+      renderSection(x, openEpics);
+      const el = $("sec-" + x.id);
+      el.addEventListener("toggle", () => {
+        if (el.open) state.openSecs.add(x.id); else state.openSecs.delete(x.id);
+        saveOpen();
+      });
+    });
+    $("sec-expand").addEventListener("click", () => document.querySelectorAll("#detail details.isec").forEach((el) => { el.open = true; }));
+    $("sec-collapse").addEventListener("click", () => document.querySelectorAll("#detail details.isec").forEach((el) => { el.open = false; }));
+  }
+
+  function renderSection(x, openEpics) {
+    const body = $("body-" + x.id);
+    const d = state.data.get(x.id);
+    if (d.error) { body.innerHTML = '<p class="none">This workstream couldn’t be loaded from Jira. Press Refresh to try again.</p>'; return; }
+    if (!openEpics) openEpics = new Set([...body.querySelectorAll("details.erow[open]")].map((el) => el.dataset.key));
+    const rows = epicRows(d);
+    let html = '<div class="sec-head" style="justify-content: flex-start"><div class="etools"><button type="button" class="linkbtn" data-act="ex">Expand ' + unitOf(x) + 's</button><button type="button" class="linkbtn" data-act="co">Collapse ' + unitOf(x) + 's</button></div></div>';
+    html += '<div class="rows no-blk' + (isRel(x) ? "" : " with-due") + '"><div class="rhead"><span>' + (isRel(x) ? "Release" : "Epic") + '</span><span>Progress</span>' + (isRel(x) ? "" : "<span>Target end</span>") + '<span style="text-align:right">Story Closed</span></div>' +
+      (rows.length ? rows.map(({ e, t: et }) => '<details class="erow' + (et.block ? " has-block" : "") + '" data-key="' + esc(e.key) + '"' + (openEpics.has(e.key) ? " open" : "") + '>' +
+        '<summary class="row"><span class="rname"><span class="t">' + esc(e.summary) + '</span><span class="m">' +
+        (e.meta ? '<span class="' + (e.overdue ? "late" : "") + '">' + esc(e.meta) + "</span>" : epicLine(e)) + '</span></span>' +
+        epicProg(e, et) +
+        '<span class="pct">' + (et.total ? et.pct + "%" : "—") + "</span></summary>" +
+        '<div class="ebody">' + epicBody(e, groupItems(d, e.key)) + "</div></details>").join("")
+        : '<p class="none" style="padding:12px 14px">' + "No unreleased " + unitOf(x) + "s have work items yet." + "</p>") + "</div>";
+    if (d.emptyGroups && d.emptyGroups.length) html += '<p class="more" style="margin:0">Also unreleased, with no work items yet: ' + d.emptyGroups.map((g) => esc(g.summary) + (g.releaseDate ? " (" + esc(fmt.format(startOf(g.releaseDate))) + ")" : "")).join(", ") + ".</p>";
+    body.innerHTML = html;
+    body.querySelector('[data-act="ex"]').addEventListener("click", () => body.querySelectorAll("details.erow").forEach((el) => { el.open = true; }));
+    body.querySelector('[data-act="co"]').addEventListener("click", () => body.querySelectorAll("details.erow").forEach((el) => { el.open = false; }));
+  }
+
+  // Work items under one epic: blocked first (red rows), then in progress, not started, done.
+  function epicBody(e, items) {
+    const link = '<a class="elink" href="' + e.url + '" target="_blank" rel="noopener">Open ' + esc(e.linkLabel || e.key) + " in Jira ↗</a>";
+    if (!items.length) return link + '<p class="none">No work items here yet.</p>';
+    // Blocked first, then open work from closest to release down to development, then not started, then done.
+    const rank = (i) => i.stage === "block" ? 0 : i.pipe ? 1 + PIPE.findIndex((p) => p.k === i.pipe) : i.stage === "todo" ? 20 : 30;
+    const sorted = items.slice().sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key, undefined, { numeric: true }));
+    return link + '<div class="tw"><table class="itable"><thead><tr><th>Key</th><th>Summary</th><th>Type</th><th>Status</th><th>Assignee</th></tr></thead><tbody>' +
+      sorted.map((i) => {
+        const st = '<span class="chip ' + i.stage + '">' + esc(i.status) + "</span>" +
+          (i.pipe ? ' <span class="muted" style="font-size:12px"><span class="sdot" style="background: var(--p-' + i.pipe + ')"></span>' + esc(PIPE_BY.get(i.pipe).label) + "</span>" : "");
+        return '<tr class="' + (i.stage === "block" ? "is-block" : "") + '"><td class="nw"><a class="mono" href="' + i.url + '" target="_blank" rel="noopener">' + esc(i.key) + '</a></td><td class="sum">' + esc(i.summary) + "</td><td>" + esc(i.type) + '</td><td class="nw">' + st + "</td><td>" + esc(i.assignee) + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+
+  // ---- Notices / errors ----
+  function showNotice(html, isErr) { const n = $("notice"); n.className = "notice" + (isErr ? " err" : ""); n.innerHTML = html; n.hidden = false; }
+  function hideNotice() { $("notice").hidden = true; }
+  function showError(err) {
+    const code = err && err.code;
+    const msgs = {
+      needs_reauth: "Your Atlassian connection has expired. Reconnect Atlassian in claude.ai Settings → Connectors, then press Refresh.",
+      server_not_connected: "This report reads Jira through the Atlassian connector. Add it in claude.ai Settings → Connectors, then reload.",
+      selection_required: "You have more than one Atlassian connector. Choose one when claude.ai asks, then press Refresh.",
+      not_in_manifest: "Jira access is turned off for this page. Allow Atlassian in this page's Permissions menu, then press Refresh.",
+      approval_required: "This page needs your approval to read Jira. Press Refresh and allow Atlassian when asked.",
+      blocked_by_policy: "Your organization's policy blocks this Jira search for your account.",
+      server_unavailable: "Jira didn't answer in time. Press Refresh to try again.",
+      tool_error: "Jira rejected the search: " + esc(err && err.message || "")
+    };
+    showNotice(msgs[code] || ("Couldn't load Jira data (" + esc(code || "error") + "). Press Refresh to try again."), true);
+    $("skeleton").textContent = "No data loaded.";
+  }
+
+  // ---- Boot ----
+  $("subtitle").textContent = plural(INITIATIVES.length, "workstream") + " · Loading from Jira…";
+  const use = (n) => (window.claude && window.claude.use ? window.claude.use(n) : Promise.resolve(null));
+  use("mcp").then((m) => {
+    if (!m) { $("skeleton").textContent = "Open this report on claude.ai to load live Jira data. It reads Jira with your own Atlassian connection."; return; }
+    mcp = m; load(false);
+  }).catch(() => { $("skeleton").textContent = "Live Jira data is unavailable in this view."; });
+})();
+</script>
